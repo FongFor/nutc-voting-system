@@ -88,6 +88,9 @@ html.dark {
 ::selection { background: var(--text); color: var(--bg); }
 html { scrollbar-color: var(--border-strong) var(--bg); }
 h1, .brand-name { font-family: var(--heading); }
+/* 版面：電腦上貼近左右兩側，只留邊距（不再限制在 720／1160px 的中間欄） */
+.container, .container-wide { max-width: none; padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
+.lead { max-width: 72ch; }
 body { font-feature-settings: "tnum" 0; }
 a { color: var(--link); }
 a:hover { color: var(--text); }

@@ -38,16 +38,16 @@ const CONFIG = {
   // 這個開關只在呼叫 ADMIN_URL 那幾支請求時暫時關閉憑證驗證。
   ADMIN_SELF_SIGNED: true,
 
-  NUM_VOTERS: 2500,
+  NUM_VOTERS: 250,
   VOTER_ID_PREFIX: 'SIM',          // 產生的學號會長這樣：SIM0001, SIM0002...
 
   // 投票開放時間窗長度（秒），要跟 config.json 的 vote_duration_seconds
   // 一致，否則排到窗口外的投票會在送出時被拒絕（DEADLINE_PASSED）。
   // 啟動時會向 TA 查詢實際剩餘秒數，若比這裡短就改用剩餘秒數（選舉
   // 可能早在腳本啟動前就開始了），查不到才用這個值。
-  ELECTION_WINDOW_SECONDS: 86400,
+  ELECTION_WINDOW_SECONDS: 300,
   // 排程時預留給結尾的緩衝（秒），避免最後一批人連同重試都擠到截止之後
-  DEADLINE_SAFETY_MARGIN_SECONDS: 600,
+  DEADLINE_SAFETY_MARGIN_SECONDS: 60,
 
   // 失敗自動重試：只重試「單一步驟」而非整個流程——OTP 與 Voting Token
   // 都是一次性的，整個重跑會在註冊那一步就被拒絕。

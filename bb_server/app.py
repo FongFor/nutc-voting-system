@@ -735,12 +735,28 @@ _TREE_VIZ_JS = """  // ═══════════════════
   let canvasLeft = 0, canvasTop = 0;
 
   const MIN_SCALE = 0.15, MAX_SCALE = 1.2;
-  let viewMode = 'path';
+  let viewMode = 'focus';
   function setViewMode(mode) {
     viewMode = mode;
-    const p = document.getElementById('viewPath'), a = document.getElementById('viewAll');
-    if (p) p.setAttribute('aria-pressed', String(mode === 'path'));
-    if (a) a.setAttribute('aria-pressed', String(mode === 'all'));
+    for (const [id, m] of [['viewFocus', 'focus'], ['viewPath', 'path'], ['viewAll', 'all']]) {
+      const b = document.getElementById(id);
+      if (b) b.setAttribute('aria-pressed', String(mode === m));
+    }
+    const l = document.getElementById('viewLadder');
+    if (l) l.setAttribute('aria-pressed', 'false');
+  }
+
+  // 對焦我的票：以 1:1 比例把您的葉節點放在畫面中央（字最清楚），其他部分可拖曳查看
+  function focusTarget() {
+    setViewMode('focus');
+    const target = nodePositions.find(n => n.role === 'target');
+    if (!target) return fitTree();
+    scale = 1.0;
+    draw();
+    canvasLeft = Math.round(wrap.clientWidth / 2 - (target.x + target.w / 2) * scale);
+    canvasTop  = Math.round(wrap.clientHeight * 0.62 - (target.y + target.h / 2) * scale);
+    canvas.style.left = canvasLeft + 'px';
+    canvas.style.top  = canvasTop  + 'px';
   }
 
   // 將 Canvas 用 left/top 定位到容器正中央（overflow:hidden 模式）
@@ -935,8 +951,8 @@ _TREE_VIZ_JS = """  // ═══════════════════
 
   function initTree() {
     computeLayout();
-    // 一打開就看得到整條「您的選票 → 樹根」路徑
-    fitPath();
+    // 一打開就對焦在您的票上（1:1），再由選民決定要不要看整條路徑或整棵樹
+    focusTarget();
   }
 
   
@@ -948,7 +964,7 @@ _TREE_VIZ_JS = """  // ═══════════════════
     if (wrap.clientWidth === _lastWrapW) return;
     _lastWrapW = wrap.clientWidth;
     if (!treeData) return;
-    if (viewMode === 'all') fitTree(); else fitPath();
+    if (viewMode === 'all') fitTree(); else if (viewMode === 'path') fitPath(); else focusTarget();
   });
 
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
@@ -1070,9 +1086,11 @@ _BB_STYLE = """  <style>
 
     /* ── 驗證頁：逐層說明與樹狀圖 ─────────────────────── */
     .tree-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-    /* 寬螢幕：樹狀圖區塊放寬，節點字才讀得清楚 */
-    @media (min-width: 900px) {
-      #treeSection { position: relative; left: 50%; transform: translateX(-50%); width: min(1120px, calc(100vw - 32px)); }
+    /* 寬螢幕：有驗證結果時改成兩欄，左邊結論、右邊樹狀圖 */
+    .rcpt-grid { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+    .rcpt-grid > * { margin-top: 0 !important; }
+    @media (min-width: 1100px) {
+      .rcpt-grid:has(#treeSection:not(.hidden)) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
     }
     .tree-tools .btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
     .ladder > li { grid-template-columns: 4.5em minmax(0, 1fr); align-items: start; }
@@ -1257,6 +1275,8 @@ _RECEIPT_HTML = """<!DOCTYPE html>
       <p class="lead">在您自己的手機上確認選票已被計入。回執不會上傳，公告板也不知道您查的是哪一張票。</p>
     </div>
 
+    <div class="rcpt-grid">
+    <div class="stack-lg">
     <section id="verdict" class="verdict hidden" aria-labelledby="verdictTitle">
       <div class="verdict-head" aria-live="polite">
         <span id="verdictZheng" class="verdict-zheng" aria-hidden="true"></span>
@@ -1300,15 +1320,18 @@ _RECEIPT_HTML = """<!DOCTYPE html>
       </div>
     </section>
 
+    </div>
+    <div class="stack-lg">
     <section id="treeSection" class="card stack hidden" aria-labelledby="treeTitle">
       <div class="stack-sm">
         <h2 id="treeTitle" class="section-title">您的票如何連到 CC 簽章的樹根</h2>
         <p id="treePos"></p>
       </div>
       <div class="tree-tools" role="group" aria-label="檢視方式">
-        <button type="button" class="btn btn-sm" id="viewLadder" aria-pressed="false">逐層說明</button>
-        <button type="button" class="btn btn-sm" id="viewPath" aria-pressed="false">樹狀圖</button>
+        <button type="button" class="btn btn-sm" id="viewFocus" aria-pressed="false">對焦我的票</button>
+        <button type="button" class="btn btn-sm" id="viewPath" aria-pressed="false">整條路徑</button>
         <button type="button" class="btn btn-sm" id="viewAll" aria-pressed="false">整棵樹</button>
+        <button type="button" class="btn btn-sm" id="viewLadder" aria-pressed="false">逐層說明</button>
       </div>
       <ol id="ladder" class="sheet ladder"></ol>
       <div id="treeViz" class="stack hidden">
@@ -1316,7 +1339,7 @@ _RECEIPT_HTML = """<!DOCTYPE html>
         <div id="tree-scroll-wrap" aria-hidden="true">
           <canvas id="tree-canvas"></canvas>
         </div>
-        <p class="small muted" id="treeHint">點節點看完整雜湊・左右拖曳移動・雙指縮放。</p>
+        <p class="small muted" id="treeHint">點節點看完整雜湊・拖曳移動・雙指或 Ctrl＋滾輪縮放。</p>
       </div>
       <p id="treeTooBig" class="small muted hidden"></p>
     </section>
@@ -1330,6 +1353,8 @@ _RECEIPT_HTML = """<!DOCTYPE html>
         <div><dt>CC 簽章的 Merkle Root</dt><dd><code id="infoRoot" class="hash"></code></dd></div>
       </dl>
     </details>
+    </div>
+    </div>
   </div>
 </main>
 
@@ -1511,13 +1536,16 @@ function showMerkleTree(data) {
   let view = null;
   function setView(v) {
     view = v;
-    $('viewLadder').setAttribute('aria-pressed', String(v === 'ladder'));
-    $('viewPath').setAttribute('aria-pressed', String(v === 'path'));
-    $('viewAll').setAttribute('aria-pressed', String(v === 'all'));
+    for (const [id, m] of [['viewFocus', 'focus'], ['viewPath', 'path'], ['viewAll', 'all'], ['viewLadder', 'ladder']]) {
+      $(id).setAttribute('aria-pressed', String(v === m));
+    }
     $('ladder').classList.toggle('hidden', v !== 'ladder');
     $('treeViz').classList.toggle('hidden', v === 'ladder');
-    if (v === 'path') { if (!treeData) showMerkleTree(pendingTree); else fitPath(); }
-    if (v === 'all')  { if (!treeData) showMerkleTree(pendingTree); fitTree(); }
+    if (v === 'ladder') return;
+    if (!treeData) showMerkleTree(pendingTree);   // 第一次畫：initTree 會先對焦我的票
+    if (v === 'focus') focusTarget();
+    if (v === 'path') fitPath();
+    if (v === 'all') fitTree();
   }
   let pendingTree = null;
 
@@ -1525,7 +1553,7 @@ function showMerkleTree(data) {
     const n = layers[0].length;
     const passes = layers.length - 1 - proof.length;
     $('treePos').textContent = proof.length
-      ? `您的票是 ${n} 張中的第 ${index + 1} 張。往上算 ${proof.length} 次，每次和一個兄弟節點合成上一層` +
+      ? `您的票在隨機排序的 ${n} 張合法選票中排第 ${index + 1}（排序在開票時打亂，和投票先後無關）。往上算 ${proof.length} 次，每次和一個兄弟節點合成上一層` +
         (passes ? `；另有 ${passes} 層沒有配對，原值直接往上` : '') + '，最後得到 CC 簽章的樹根。'
       : '這次只有一張合法選票，您的票本身就是樹根。';
     $('infoMhex').textContent = receipt.m_hex;
@@ -1537,8 +1565,7 @@ function showMerkleTree(data) {
     $('resultInfo').classList.remove('hidden');
     $('treeSection').classList.remove('hidden');
     const tooBig = n > VIZ_MAX_LEAVES;
-    $('viewPath').classList.toggle('hidden', tooBig);
-    $('viewAll').classList.toggle('hidden', tooBig);
+    for (const id of ['viewFocus', 'viewPath', 'viewAll']) $(id).classList.toggle('hidden', tooBig);
     $('treeTooBig').classList.toggle('hidden', !tooBig);
     treeData = null;
     pendingTree = tooBig ? null : treeDataFromLayers(layers, index);
@@ -1546,7 +1573,7 @@ function showMerkleTree(data) {
       $('treeTooBig').textContent = `本次公告共 ${n} 張，超過 ${VIZ_MAX_LEAVES} 張時不繪製樹狀圖（手機畫不動），逐層說明列出了完整路徑。`;
       setView('ladder');
     } else {
-      setView(window.matchMedia('(min-width: 640px)').matches ? 'path' : 'ladder');
+      setView('focus');
     }
   }
 
@@ -1713,7 +1740,7 @@ function showMerkleTree(data) {
     try {
       const r = await task();
       await replay(null, null);
-      closeVerdict('ok', `第 <b>${r.index + 1}</b> 張，共 ${r.total} 張合法選票`,
+      closeVerdict('ok', `在隨機排序的 ${r.total} 張合法選票中排第 <b>${r.index + 1}</b>`,
         '五項都在您的手機上算完。公告板不知道您查了哪一張，也沒有人知道您投給誰。', '');
       r.show();
     } catch (err) {
@@ -1746,6 +1773,7 @@ function showMerkleTree(data) {
     $('treeTitle').setAttribute('tabindex', '-1');
     $('treeTitle').focus({ preventScroll: true });
   });
+  $('viewFocus').addEventListener('click', () => setView('focus'));
   $('viewLadder').addEventListener('click', () => setView('ladder'));
   $('viewPath').addEventListener('click', () => setView('path'));
   $('viewAll').addEventListener('click', () => setView('all'));
